@@ -95,8 +95,7 @@ function buildRules(state) {
 // write (e.g. re-rendering after a no-op change).
 let lastRulesJSON = null;
 
-async function syncRulesNow() {
-  const state = await getState();
+async function syncRulesNow(state) {
   const newRules = buildRules(state);
   const newRulesJSON = JSON.stringify(newRules);
 
@@ -113,20 +112,108 @@ async function syncRulesNow() {
   lastRulesJSON = newRulesJSON;
 }
 
+// ---- YouTube content scripts -----------------------------------------------
+// Registered only while an option that needs them is on, so YouTube tabs carry
+// no extension code at all otherwise. The heavier page-world script is
+// registered only for Block music / Hide AI slop.
+
+const YT_MATCHES = ["https://www.youtube.com/*", "https://m.youtube.com/*"];
+
+const YT_SCRIPTS = {
+  bridge: {
+    id: "yt-bridge",
+    matches: YT_MATCHES,
+    js: ["src/shared/common.js", "src/content/youtube-bridge.js"],
+    runAt: "document_start",
+    // Set by the script itself; used to avoid injecting it twice into a tab.
+    marker: "__focusGuardBridge",
+    world: "ISOLATED"
+  },
+  page: {
+    id: "yt-page",
+    matches: YT_MATCHES,
+    js: ["src/content/youtube-page.js"],
+    runAt: "document_start",
+    marker: "__focusGuardPage",
+    world: "MAIN"
+  }
+};
+
+function wantedScripts(state) {
+  const wanted = [];
+  if (state.blockMusic || YT_OPTIONS.some((o) => state[o.key])) wanted.push(YT_SCRIPTS.bridge);
+  if (state.blockMusic || state.ytHideAi) wanted.push(YT_SCRIPTS.page);
+  return wanted;
+}
+
+async function syncScriptsNow(state) {
+  const wanted = wantedScripts(state);
+  const registered = await chrome.scripting.getRegisteredContentScripts();
+  const registeredIds = new Set(registered.map((s) => s.id));
+  const wantedIds = new Set(wanted.map((s) => s.id));
+
+  const remove = [...registeredIds].filter((id) => !wantedIds.has(id));
+  const add = wanted.filter((s) => !registeredIds.has(s.id));
+
+  if (remove.length) await chrome.scripting.unregisterContentScripts({ ids: remove });
+  if (add.length) {
+    await chrome.scripting.registerContentScripts(
+      add.map(({ id, matches, js, runAt, world }) => ({ id, matches, js, runAt, world }))
+    );
+    await injectIntoOpenTabs(add);
+  }
+}
+
+// Registered scripts only reach pages loaded afterwards, so add newly
+// enabled ones to YouTube tabs that are already open (skipping tabs that
+// still have a copy running from earlier).
+async function injectIntoOpenTabs(scripts) {
+  const tabs = await chrome.tabs.query({ url: YT_MATCHES });
+  for (const tab of tabs) {
+    for (const s of scripts) {
+      const target = { tabId: tab.id };
+      try {
+        const [res] = await chrome.scripting.executeScript({
+          target,
+          world: s.world,
+          func: (marker) => Boolean(globalThis[marker]),
+          args: [s.marker]
+        });
+        if (!res?.result) await chrome.scripting.executeScript({ target, world: s.world, files: s.js });
+      } catch {
+        // Tab closed or not scriptable right now; it gets the script on reload.
+      }
+    }
+  }
+}
+
+// ---- Sync ------------------------------------------------------------------
+
 // Storage changes can fire in quick succession (toggle + edit in the popup).
-// Running syncRulesNow concurrently is unsafe: two calls can both read the
-// same "existing rules" snapshot and then both try to add the same rule ids,
-// so the second update fails and some rules silently never get applied.
-// Chain every call onto the previous one so they always run one at a time.
+// Running a sync concurrently is unsafe: two calls can both read the same
+// "existing rules" snapshot and then both try to add the same rule ids, so
+// the second update fails and some rules silently never get applied. Chain
+// every call onto the previous one so they always run one at a time.
 let syncChain = Promise.resolve();
-function syncRules() {
-  syncChain = syncChain.then(syncRulesNow).catch((err) => console.error("Focus Guard: failed to sync rules", err));
+function sync() {
+  syncChain = syncChain
+    .then(async () => {
+      const state = await getState();
+      await syncRulesNow(state);
+      await syncScriptsNow(state);
+    })
+    .catch((err) => console.error("Focus Guard: failed to sync", err));
   return syncChain;
 }
 
-chrome.runtime.onInstalled.addListener(syncRules);
-chrome.runtime.onStartup.addListener(syncRules);
+chrome.runtime.onInstalled.addListener(async () => {
+  // Re-register from scratch so an update never keeps stale script definitions.
+  const registered = await chrome.scripting.getRegisteredContentScripts();
+  if (registered.length) await chrome.scripting.unregisterContentScripts();
+  sync();
+});
+chrome.runtime.onStartup.addListener(sync);
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local") syncRules();
+  if (area === "local") sync();
 });

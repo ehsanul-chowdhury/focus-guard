@@ -71,15 +71,16 @@ Settings are saved in `chrome.storage.local` and take effect right away.
 
 - **Site blocking** uses Chrome's [`declarativeNetRequest`](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) API. The service worker rebuilds the dynamic rules whenever settings change. Rule priorities make sure AI sites and the YouTube redirects can't be overridden by the allow list.
 - **YouTube cleanup** has two content scripts. `youtube-bridge.js` reads your settings and injects only the CSS for the options that are on. `youtube-page.js` runs in YouTube's page context and checks each video's category and AI disclosure with lightweight, field-masked requests. Results are cached, so each video is only checked once.
-- When the music and AI options are off, or the tab is in the background, nothing runs.
+- **Zero cost when off.** The YouTube scripts are registered on demand with `chrome.scripting`. With every YouTube option off, YouTube tabs get no extension code at all. The heavier detection script only loads while Block music or Hide AI slop is on, and it pauses in background tabs.
 
 ## Permissions
 
-| Permission               | Why                                    |
-| ------------------------ | -------------------------------------- |
-| `storage`                | Save your settings                     |
-| `declarativeNetRequest`  | Block and redirect sites               |
-| `<all_urls>` host access | Apply Focus Mode to any site you visit |
+| Permission               | Why                                                      |
+| ------------------------ | -------------------------------------------------------- |
+| `storage`                | Save your settings                                       |
+| `declarativeNetRequest`  | Block and redirect sites                                 |
+| `scripting`              | Load the YouTube scripts only while their options are on |
+| `<all_urls>` host access | Apply Focus Mode to any site you visit                   |
 
 The extension collects no data and sends nothing anywhere. The only network requests it makes are to YouTube's own API, to classify videos while you browse YouTube.
 

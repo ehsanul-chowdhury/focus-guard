@@ -19,6 +19,9 @@
 // Cost: nothing runs while both switches are off or the tab is in the
 // background. Only new or changed list items are looked at.
 (() => {
+  if (window.__focusGuardPage) return; // already running in this tab
+  window.__focusGuardPage = true;
+
   const SUBSCRIPTIONS = "/feed/subscriptions";
   const ds = document.documentElement.dataset;
   const musicOn = () => ds.fgBlockMusic === "1";
@@ -91,7 +94,7 @@
     AI = 2,
     AI_CHECKED = 4;
   const CACHE_KEY = "fgVideoCache2";
-  const CACHE_MAX = 5000;
+  const CACHE_MAX = 2000;
   const CHANNEL_KEY = "fgAiChannels"; // channel -> number of AI videos seen
   const load = (k) => {
     try {
@@ -104,16 +107,23 @@
   const aiChannels = load(CHANNEL_KEY);
   for (const old of ["fgMusicCache", "fgVideoCache"]) localStorage.removeItem(old); // older caches
 
-  let saveTimer = 0;
+  // Written to localStorage only when the tab is hidden or closed, not after
+  // every lookup, so the whole cache isn't re-serialized while browsing.
+  let dirty = false;
   function save() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(cache)));
-        localStorage.setItem(CHANNEL_KEY, JSON.stringify(Object.fromEntries(aiChannels)));
-      } catch {}
-    }, 2000);
+    dirty = true;
   }
+  function flush() {
+    if (!dirty) return;
+    dirty = false;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(cache)));
+      localStorage.setItem(CHANNEL_KEY, JSON.stringify(Object.fromEntries(aiChannels)));
+    } catch {}
+  }
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
+
   function remember(id, bits, channel) {
     cache.set(id, bits);
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
@@ -363,6 +373,8 @@
 
   // ---- Wiring: only while a switch is on and the tab is visible -------------
 
+  const IGNORED_AREAS =
+    "#movie_player, ytd-comments, ytd-engagement-panel-section-list-renderer[target-id*='comments']";
   let observer = null;
   let scanTimer = 0;
   const scheduleScan = () => {
@@ -376,8 +388,9 @@
   function onMutations(records) {
     if (scanTimer) return;
     for (const r of records) {
-      // New elements, or a reused item's link changed — outside the player.
-      if ((r.type === "attributes" || r.addedNodes.length) && !r.target.closest?.("#movie_player")) {
+      // New elements, or a reused item's link changed — outside the player and
+      // comments, which change constantly but never hold video tiles.
+      if ((r.type === "attributes" || r.addedNodes.length) && !r.target.closest?.(IGNORED_AREAS)) {
         return scheduleScan();
       }
     }

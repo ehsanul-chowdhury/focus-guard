@@ -4,6 +4,8 @@
 // redirects on navigation, and passes the music flag to youtube-page.js
 // (which does the music detection, since it needs YouTube's own page data).
 
+globalThis.__focusGuardBridge = true; // lets the background skip re-injecting
+
 const SUBSCRIPTIONS = "/feed/subscriptions";
 
 // Rules per option. Anything using :has() is costly on YouTube's huge DOM, so
