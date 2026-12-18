@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Focus Guard</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Focus Guard</h1>
+      <span id="status" class="pill">Off</span>
+    </header>
+
+    <!-- Focus Mode -->
+    <section class="card">
+      <label class="row">
+        <span class="text">
+          <span class="title">Focus Mode</span>
+          <span class="sub">Block every site except the ones below. AI sites stay blocked.</span>
+        </span>
+        <span class="switch"><input type="checkbox" id="toggleEnabled" /><span class="slider"></span></span>
+      </label>
+
+      <div class="inner">
+        <div class="add-row">
+          <input type="text" id="allowInput" placeholder="Allow a site, e.g. leetcode.com" />
+          <button id="btnAddAllow" class="btn">Add</button>
+        </div>
+        <ul id="allowList" class="chips"></ul>
+        <p id="allowEmpty" class="empty">No sites allowed yet.</p>
+      </div>
+
+      <!-- Small dropdown, closed by default -->
+      <button id="btnRedirect" class="dropdown" aria-expanded="false" aria-controls="redirectPanel">
+        <span class="chev">›</span>
+        <span>Send blocked sites to</span>
+        <span id="redirectBadge" class="mini"></span>
+      </button>
+      <div id="redirectPanel" class="dropdown-body" hidden>
+        <div class="add-row">
+          <input type="text" id="redirectInput" placeholder="https://leetcode.com" />
+          <button id="btnSaveRedirect" class="btn">Save</button>
+        </div>
+        <p id="redirectNote" class="empty"></p>
+      </div>
+    </section>
+
+    <!-- YouTube -->
+    <section class="card">
+      <!-- Collapsible: closed by default so the popup stays short -->
+      <div class="yt-head">
+        <button id="btnYt" class="yt-toggle" aria-expanded="false" aria-controls="ytBody">
+          <span class="chev">›</span>
+          <span class="yt-name">YouTube</span>
+          <span id="ytSummary" class="yt-summary"></span>
+        </button>
+        <button id="btnAllYt" class="link">Turn all on</button>
+      </div>
+
+      <div id="ytBody" hidden>
+        <label class="row">
+          <span class="text">
+            <span class="title">Block music</span>
+            <span class="sub">Hides music videos, channels and suggestions; YouTube Music goes to Subscriptions</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="toggleMusic" /><span class="slider"></span></span>
+        </label>
+
+        <div id="ytOptions"></div>
+      </div>
+    </section>
+
+    <script src="../shared/common.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
